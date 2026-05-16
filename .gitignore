@@ -1,0 +1,15 @@
+node_modules/
+*.log
+.DS_Store
+.idea/
+.vscode/
+dist/
+build/
+coverage/
+.env
+.env.local
+*.tsbuildinfo
+
+# Release artifacts (anexados na GitHub Release, não versionados)
+jspdf-reports-repo.zip
+jspdf-reports-skill.zip

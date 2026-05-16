@@ -1,0 +1,92 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  typecheck:
+    name: TypeScript strict check
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install peer deps
+        run: |
+          npm init -y > /dev/null
+          npm install --no-save \
+            typescript@^5 \
+            jspdf@^4 \
+            jspdf-autotable@^5 \
+            @types/node
+
+      - name: Write tsconfig
+        run: |
+          cat > tsconfig.validate.json <<'EOF'
+          {
+            "compilerOptions": {
+              "target": "ES2020",
+              "module": "ESNext",
+              "moduleResolution": "bundler",
+              "strict": true,
+              "skipLibCheck": true,
+              "esModuleInterop": true,
+              "allowSyntheticDefaultImports": true,
+              "noEmit": true,
+              "lib": ["ES2020", "DOM"]
+            },
+            "include": ["assets/**/*.ts"]
+          }
+          EOF
+
+      - name: Typecheck assets
+        run: npx tsc -p tsconfig.validate.json
+
+  check-script:
+    name: check-versions.js smoke test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Smoke test — good project should pass
+        run: |
+          mkdir -p /tmp/good/src
+          cat > /tmp/good/package.json <<'EOF'
+          {"dependencies":{"jspdf":"^4.0.0","jspdf-autotable":"^5.0.7"}}
+          EOF
+          cat > /tmp/good/src/pdf.ts <<'EOF'
+          import { jsPDF } from 'jspdf'
+          import { autoTable } from 'jspdf-autotable'
+          const doc = new jsPDF()
+          autoTable(doc, { head: [['A']], body: [['1']] })
+          EOF
+          node scripts/check-versions.js /tmp/good
+
+      - name: Smoke test — bad project should fail
+        run: |
+          mkdir -p /tmp/bad/src
+          cat > /tmp/bad/package.json <<'EOF'
+          {"dependencies":{"jspdf":"^3.0.0","jspdf-autotable":"^4.0.0"}}
+          EOF
+          cat > /tmp/bad/src/old.ts <<'EOF'
+          import autoTable from 'jspdf-autotable'
+          const y = doc.previousAutoTable.finalY
+          EOF
+          if node scripts/check-versions.js /tmp/bad; then
+            echo "ERROR: check-versions.js deveria ter falhado em projeto sujo"
+            exit 1
+          else
+            echo "OK: check-versions.js detectou problemas como esperado"
+          fi
